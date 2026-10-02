@@ -5210,7 +5210,7 @@ ngx_http_upstream_process_cache_control(ngx_http_request_t *r,
         || ngx_http_upstream_cc_directive(r, h, &ngx_http_upstream_cc_private))
     {
         u->headers_in.no_cache = 1;
-        return NGX_OK;
+        goto extensions;
     }
 
     if (ngx_http_parse_multi_header_lines(r, h,
@@ -5232,7 +5232,7 @@ ngx_http_upstream_process_cache_control(ngx_http_request_t *r,
 
         if (n == 0) {
             u->headers_in.no_cache = 1;
-            return NGX_OK;
+            goto extensions;
         }
 
         r->cache->valid_sec = ngx_min((ngx_uint_t) ngx_time() + n,
