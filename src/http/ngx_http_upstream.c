@@ -5225,12 +5225,7 @@ ngx_http_upstream_process_cache_control(ngx_http_request_t *r,
         n = ngx_http_upstream_process_delta_seconds(value.data,
                                                    value.data + value.len);
 
-        if (n == NGX_ERROR) {
-            u->cacheable = 0;
-            return NGX_OK;
-        }
-
-        if (n == 0) {
+        if (n == NGX_ERROR || n == 0) {
             u->headers_in.no_cache = 1;
             goto extensions;
         }
