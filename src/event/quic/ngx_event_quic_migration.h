@@ -47,5 +47,7 @@ void ngx_quic_path_mtu_ack(ngx_connection_t *c, ngx_quic_path_t *path,
     ngx_quic_frame_t *f);
 void ngx_quic_path_mtu_lost(ngx_connection_t *c, ngx_quic_path_t *path,
     ngx_quic_frame_t *f);
+void ngx_quic_path_mtu_rejected(ngx_connection_t *c, ngx_quic_path_t *path,
+    size_t size);
 
 #endif /* _NGX_EVENT_QUIC_MIGRATION_H_INCLUDED_ */
