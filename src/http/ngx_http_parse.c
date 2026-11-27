@@ -2060,7 +2060,7 @@ ngx_http_parse_multi_header_lines_internal(ngx_http_request_t *r,
                 start++;
             }
 
-            if (start == end) {
+            if ((size_t) (end - start) < name->len) {
                 break;
             }
 
