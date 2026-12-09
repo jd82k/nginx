@@ -1971,6 +1971,12 @@ ngx_http_parse_unsafe_uri(ngx_http_request_t *r, ngx_str_t *uri,
         len = uri->len;
         p = uri->data;
 
+        /* the unescaped URI may be empty */
+
+        if (len == 0) {
+            goto unsafe;
+        }
+
         if (p[0] == '.' && len > 1 && p[1] == '.'
             && (len == 2 || ngx_path_separator(p[2])))
         {
@@ -2050,11 +2056,22 @@ ngx_http_parse_multi_header_lines_internal(ngx_http_request_t *r,
 
         while (start < end) {
 
+            while (start < end && (*start == ' ' || *start == '\t')) {
+                start++;
+            }
+
+            if (start == end) {
+                break;
+            }
+
             if (ngx_strncasecmp(start, name->data, name->len) != 0) {
                 goto skip;
             }
 
-            for (start += name->len; start < end && *start == ' '; start++) {
+            for (start += name->len;
+                 start < end && (*start == ' ' || *start == '\t');
+                 start++)
+            {
                 /* void */
             }
 
@@ -2073,7 +2090,9 @@ ngx_http_parse_multi_header_lines_internal(ngx_http_request_t *r,
 
             start++;
 
-            while (start < end && *start == ' ') { start++; }
+            while (start < end && (*start == ' ' || *start == '\t')) {
+                start++;
+            }
 
             for (last = start; last < end && *last != sep; last++) {
                 /* void */
@@ -2092,8 +2111,6 @@ ngx_http_parse_multi_header_lines_internal(ngx_http_request_t *r,
                     break;
                 }
             }
-
-            while (start < end && *start == ' ') { start++; }
         }
     }
 
@@ -2208,6 +2225,7 @@ ngx_http_split_args(ngx_http_request_t *r, ngx_str_t *uri, ngx_str_t *args)
 
     } else {
         args->len = 0;
+        args->data = NULL;
     }
 }
 
