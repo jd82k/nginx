@@ -61,9 +61,14 @@ debian | ubuntu)
   version="$(make --eval 'nv:; @echo $(BASE_VERSION)' nv)"
   for t in "${TARGETS[@]}"; do
     make "${VARS[@]}" "rules-$t"
-    mk-build-deps --install --remove \
-      --tool="apt-get -o Debug::pkgProblemResolver=yes --no-install-recommends --yes" \
-      "debuild-$t/nginx-$version/debian/control"
+    # Retried once with a fresh index: a mirror can drop a package superseded since the update.
+    for try in 1 2; do
+      mk-build-deps --install --remove \
+        --tool="apt-get -o Debug::pkgProblemResolver=yes --no-install-recommends --yes" \
+        "debuild-$t/nginx-$version/debian/control" && break
+      [ "$try" = 2 ] && exit 1
+      apt-get update -qq
+    done
   done
   make "${VARS[@]}" "${TARGETS[@]}"
   run_tests
