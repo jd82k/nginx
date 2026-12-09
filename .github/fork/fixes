@@ -1,0 +1,128 @@
+# One fix per line, in the order they are applied on nginx master: branch, link, title (tab-separated).
+# See .github/fork/sync.sh. A branch built on others (one of them, or a merge of several) must come after them.
+fix/quic-ack-ecn-frames	https://github.com/nginx/nginx/pull/949	QUIC: accept ACK frames with ECN counts instead of closing the connection
+fix/quic-ack-pending-reset	https://github.com/nginx/nginx/pull/1885	QUIC: fix out-of-order packets left unacknowledged when the ACK range array is full
+fix/quic-cubic-ssthresh-window	https://github.com/nginx/nginx/pull/2010	QUIC: base the CUBIC window reduction on the congestion window, not the post-ACK bytes in flight
+fix/quic-handshake-crypto-bypass-cwnd	https://github.com/nginx/nginx/pull/1617	QUIC: let lost Initial/Handshake CRYPTO bypass a full congestion window to avoid handshake stalls
+fix/quic-nat-rebinding-shared-cid	https://github.com/nginx/nginx/pull/1979	QUIC: keep the client connection ID on NAT rebinding instead of dropping the packet
+fix/quic-path-challenge-resend	https://github.com/nginx/nginx/pull/1993	QUIC: resend a PATH_CHALLENGE blocked by congestion and exclude old-path packets at migration
+fix/quic-backup-path-rtt-reset	https://github.com/nginx/nginx/pull/2036	QUIC: reset the RTT estimate when falling back to a backup path at another address
+fix/quic-pmtu-black-hole	https://github.com/nginx/nginx/pull/1901	QUIC: detect PMTU black holes and rediscover the path MTU instead of stalling
+fix/quic-emsgsize-pmtu-restart	https://github.com/nginx/nginx/pull/1984	QUIC: on EMSGSIZE after an ICMP too-big, resend at 1200 bytes and rediscover the MTU instead of closing
+fix/quic-dual-stack-ipv4-df	https://github.com/nginx/nginx/pull/2007	QUIC: set DF on IPv4 datagrams sent from dual-stack (ipv6only=off) listeners
+fix/quic-shutdown-timeout	https://github.com/nginx/nginx/pull/2054	QUIC: close HTTP/3 connections when worker_shutdown_timeout expires
+fix/unaligned-access-ub	https://github.com/nginx/nginx/pull/1668	HTTP, HTTP/2, QUIC: avoid unaligned reads and writes (undefined behaviour)
+fix/http3-frame-length-32bit	https://github.com/nginx/nginx/pull/1621	HTTP/3: reject frame lengths that would be truncated on 32-bit platforms
+fix/http3-empty-header-name	https://github.com/nginx/nginx/pull/2090	HTTP/3: reject empty header names (out-of-bounds read, forwarded as invalid header)
+fix/http3-stream-error-log	https://github.com/nginx/nginx/pull/1844	HTTP/3: use the SNI-selected server's error_log for streams
+fix/ssl-cert-key-mismatch	https://github.com/nginx/nginx/pull/541	SSL: reject certificates that have no matching private key at configuration load
+fix/mail-smtp-starttls-only-mail	https://github.com/nginx/nginx/pull/705	Mail: enforce "starttls only" for MAIL FROM when smtp_auth is none
+fix/shm-invalidate-addr	https://github.com/nginx/nginx/pull/737	Core: reset shared memory address on failed mmap and after unmapping (no munmap of MAP_FAILED)
+fix/count-modules-unset-index	https://github.com/nginx/nginx/pull/998	Core: fix master crash on reload when an unused dynamic module is still loaded
+fix/configure-help-exit-zero	https://github.com/nginx/nginx/pull/1137	Configure: exit with status 0 on --help
+fix/resolver-ptr-rdlength	https://github.com/nginx/nginx/pull/1206	Resolver: reject PTR answers whose RDLENGTH runs past the response
+fix/ssl-error-path-leaks	https://github.com/nginx/nginx/pull/1479	SSL: fix OPENSSL_INIT_SETTINGS and SSL object leaks on error paths
+fix/sysctlbyname-size-reuse	https://github.com/nginx/nginx/pull/1512	Darwin, FreeBSD: do not index with the size returned by sysctlbyname() on truncation
+fix/mail-pop3-crlf-credentials	https://github.com/nginx/nginx/pull/1620	Mail: reject CR and LF in POP3 credentials relayed to the backend
+fix/md5-unaligned-reads	https://github.com/nginx/nginx/pull/1660	Core: avoid unaligned and aliasing reads in MD5
+fix/sprintf-str-null-memcpy	https://github.com/nginx/nginx/pull/1672	Core: avoid memcpy() with NULL for empty %V in ngx_sprintf_str()
+fix/murmurhash-signed-shift	https://github.com/nginx/nginx/pull/1721	Core: avoid signed shift overflow in MurmurHash2
+fix/win32-time-t-macros	https://github.com/nginx/nginx/pull/1765	Win32: derive time_t size macros from the C run-time, not pointer size
+fix/configure-builddir-suffixes	https://github.com/nginx/nginx/pull/1780	Configure: fix object paths when builddir contains source suffixes
+fix/configure-byte-order-compile-time	https://github.com/nginx/nginx/pull/1820	Configure: detect target byte order at compile time (cross builds)
+fix/configure-nobody-group-anchor	https://github.com/nginx/nginx/pull/1860	Configure: anchor the nobody/nogroup checks in /etc/group
+fix/mail-proxy-write-ready	https://github.com/nginx/nginx/pull/1865	Mail: wait for backend write readiness before replying (Windows errors)
+fix/resolver-ad-bit	https://github.com/nginx/nginx/pull/1866	Resolver: accept responses with the AD bit set
+fix/open-file-cache-disable-symlinks-events	https://github.com/nginx/nginx/pull/1868	Open file cache: honour disable_symlinks for event-validated entries and drop their events
+fix/ocsp-write-event	https://github.com/nginx/nginx/pull/1871	OCSP stapling: re-arm the write event after a partial write
+fix/mail-stale-imap-tag-external-passwd	https://github.com/nginx/nginx/pull/1872	Mail: clear stale IMAP tag and password after failed authentication
+fix/inet6-addr-parsing	https://github.com/nginx/nginx/pull/1918	Core: fix acceptance and rejection of edge-case IPv6 literals
+fix/thread-pool-exit-uaf	https://github.com/nginx/nginx/pull/1919	Thread pools: fix use-after-free on worker exit with a full queue
+fix/mail-external-only-if-enabled	https://github.com/nginx/nginx/pull/1926	Mail: accept AUTH EXTERNAL initial response only if enabled
+fix/mail-posted-read-resume	https://github.com/nginx/nginx/pull/1928	Mail: resume pipelined reading via posted events to bound stack use
+fix/configure-escape-quotes	https://github.com/nginx/nginx/pull/1957	Configure: escape double quotes in NGX_CONFIGURE
+fix/mail-smtp-esmtp-reset	https://github.com/nginx/nginx/pull/1960	Mail: reset ESMTP flag on HELO and after STARTTLS
+fix/stream-noncacheable-vars	https://github.com/nginx/nginx/pull/1961	Stream: make $server_name and ssl_preread variables non-cacheable
+fix/ssl-error-log-levels	https://github.com/nginx/nginx/pull/1967	SSL: log client-caused handshake errors below crit (tlsfuzzer, BoringSSL)
+fix/inet-add-addr-overflow	https://github.com/nginx/nginx/pull/1973	Core: fix address array size overflow with listen port ranges on 32-bit
+fix/resolver-srv-length	https://github.com/nginx/nginx/pull/1982	Resolver: check SRV record lengths
+fix/resolver-stuck-waiting	https://github.com/nginx/nginx/pull/1983	Resolver: fail waiting requests on unusable responses instead of waiting for timeout
+fix/output-chain-short-reads	https://github.com/nginx/nginx/pull/2029	Core: tolerate short reads when copying file data (9p, NFS)
+fix/syslog-null-byte	https://github.com/nginx/nginx/pull/2061	Syslog: do not truncate error messages at a null byte
+fix/configure-libatomic-cc	https://github.com/nginx/nginx/pull/2073	Configure: pass the selected compiler to bundled libatomic_ops
+fix/configure-netbsd-libexslt-path	https://github.com/nginx/nginx/pull/2074	Configure: fix the NetBSD libexslt include path
+fix/configure-manpage-path-escape	https://github.com/nginx/nginx/pull/2076	Configure: escape sed metacharacters in manual page paths
+fix/configure-perl-install-order	https://github.com/nginx/nginx/pull/2077	Configure: build the Perl module before installing it (make -j install)
+fix/configure-libxslt-lib-order	https://github.com/nginx/nginx/pull/2087	Configure: fix libxslt/libexslt library order for static linking
+fix/cgi-status-line-validation	https://github.com/nginx/nginx/pull/379	Ignore a CGI Status reason phrase not separated by a space, avoiding an invalid status line
+fix/proxy-malformed-status-line	https://github.com/nginx/nginx/pull/723	Fix $upstream_status with proxy_cache and status 000 on HTTP/2 and HTTP/3 for malformed upstream status lines
+fix/h2-body-window-pending-frames	https://github.com/nginx/nginx/pull/1006	Count only pending DATA bytes when computing the HTTP/2 request body window, avoiding spurious 500s
+fix/cache-node-alloc-bypass	https://github.com/nginx/nginx/pull/1197	Bypass the cache instead of returning 500 when a keys_zone node cannot be allocated
+fix/proxy-v2-reinit-frame-counters	https://github.com/nginx/nginx/pull/1199	Reset HTTP/2 proxy ping and settings counters on upstream retry
+fix/h2-header-length-after-expansion	https://github.com/nginx/nginx/pull/1508	Check HTTP/2 Content-Type and Location limits after charset and absolute redirect expansion
+fix/image-filter-png-dimensions	https://github.com/nginx/nginx/pull/1575	Parse full 32-bit PNG dimensions in image_filter and reject oversized images
+fix/header-list-token-matching	https://github.com/nginx/nginx/pull/1577	Match Cache-Control, Connection and TE tokens at list element boundaries
+fix/browser-modern-inheritance	https://github.com/nginx/nginx/pull/1579	Finalize modern_browser lists defined at the http level
+fix/upstream-total-weight-overflow	https://github.com/nginx/nginx/pull/1582	Guard upstream total weight against overflow and the hash points allocation against overrun
+fix/cache-body-start-overflow	https://github.com/nginx/nginx/pull/1585	Do not cache responses whose header block does not fit the 16-bit body_start
+fix/early-hints-hop-by-hop	https://github.com/nginx/nginx/pull/1604	Drop hop-by-hop and framing headers from proxied 103 Early Hints responses
+fix/early-hints-header-size	https://github.com/nginx/nginx/pull/1606	Count Early Hints bytes in header_size so $body_bytes_sent is correct
+fix/max-headers-virtual-server	https://github.com/nginx/nginx/pull/1623	Recheck max_headers against the virtual server selected by Host
+fix/discarded-body-request-length	https://github.com/nginx/nginx/pull/1651	Count discarded request body bytes in $request_length
+fix/least-time-shift-ub	https://github.com/nginx/nginx/pull/1679	Clamp the least_time decay shift to avoid undefined shifts
+fix/proxy-uri-memcpy-null	https://github.com/nginx/nginx/pull/1681	Avoid memcpy with NULL for proxy_pass without a URI
+fix/sticky-cookie-path-memcpy-null	https://github.com/nginx/nginx/pull/1682	Avoid memcpy with NULL for sticky cookies without a path
+fix/request-body-variable-memcpy-null	https://github.com/nginx/nginx/pull/1690	Avoid memcpy with NULL when evaluating $request_body
+fix/memcpy-null-resolver-zone-cache	https://github.com/nginx/nginx/pull/1691	Avoid memcpy with NULL in resolver dup, zone SID copy and cache ETag
+fix/accept-error-log-context	https://github.com/nginx/nginx/pull/1710	Restore the listening address in accept error log messages
+fix/proxy-v2-flush-control-frames	https://github.com/nginx/nginx/pull/1731	Flush HTTP/2 upstream control frames after empty responses
+fix/discarded-chunked-body-max-size	https://github.com/nginx/nginx/pull/1737	Enforce client_max_body_size on discarded chunked request bodies
+fix/script-add-code-null-ub	https://github.com/nginx/nginx/pull/1749	Avoid NULL pointer arithmetic in ngx_http_script_add_code
+fix/predicate-location-not-found	https://github.com/nginx/nginx/pull/1755	Treat not-found variables as false in predicate location tests
+fix/copy-filter-function-cast-ub	https://github.com/nginx/nginx/pull/1762	Avoid calling the copy filter output callback through an incompatible pointer type
+fix/script-copy-var-memcpy-null	https://github.com/nginx/nginx/pull/1767	Avoid memcpy with NULL in script variable copy
+fix/status-code-overflow-h2-h3	https://github.com/nginx/nginx/pull/1775	Limit the error_page code overwrite to 999, avoiding status encoder overflow in HTTP/2 and HTTP/3
+fix/sticky-cookie-domain-validation	https://github.com/nginx/nginx/pull/1776	Omit sticky cookie domains containing characters that inject attributes
+fix/map-uri-to-path-null-ub	https://github.com/nginx/nginx/pull/1782	Avoid NULL plus offset in ngx_http_map_uri_to_path on empty URIs
+fix/wildcard-listen-error-log	https://github.com/nginx/nginx/pull/1796	Use the right error_log for connections on wildcard listen sockets
+fix/precondition-evaluation-order	https://github.com/nginx/nginx/pull/1809	Evaluate HTTP preconditions in RFC 9110 order
+fix/accel-expires-cache-control	https://github.com/nginx/nginx/pull/1822	Fix X-Accel-Expires and Cache-Control interaction in caching
+fix/next-upstream-cache-state	https://github.com/nginx/nginx/pull/1826	Reset cache state when switching to the next upstream
+fix/upgraded-connection-hang	https://github.com/nginx/nginx/pull/1830	Fix hang on upgraded connections
+fix/kqueue-connect-error	https://github.com/nginx/nginx/pull/1831	Fix upstream connect error reporting with kqueue and connect time on failure
+fix/ssi-empty-uri-uninit	https://github.com/nginx/nginx/pull/1853	Avoid uninitialized read on an empty SSI include URI
+fix/invalid-if-unmodified-since	https://github.com/nginx/nginx/pull/1854	Ignore an invalid If-Unmodified-Since date
+fix/auto-redirect-variables	https://github.com/nginx/nginx/pull/1870	Fix auto redirect with uwsgi and scgi pass using variables
+fix/ssi-stub-duplicate	https://github.com/nginx/nginx/pull/1873	Fix incorrect or duplicate SSI stub output
+fix/request-body-read-block-on-error	https://github.com/nginx/nginx/pull/1874	Block reading of the request body after errors
+fix/uninit-string-data-valgrind	https://github.com/nginx/nginx/pull/1875	Fix Valgrind complaints about uninitialized values
+fix/open-file-cache-without-pread	https://github.com/nginx/nginx/pull/1876	Disable open_file_cache on platforms without pread()
+fix/postpone-content-length-32bit	https://github.com/nginx/nginx/pull/1877	Fix postpone filter content length check on 32-bit platforms
+fix/grpc-reinit-frame-counters	https://github.com/nginx/nginx/pull/1878	Reset gRPC ping and settings counters on upstream retry
+fix/gzip-double-pfree	https://github.com/nginx/nginx/pull/1879	Fix double ngx_pfree in the gzip filter
+fix/log-root-disable-symlinks	https://github.com/nginx/nginx/pull/1903	Fix access_log path test with root and disable_symlinks
+fix/json-nested-duplicate-keys	https://github.com/nginx/nginx/pull/1909	Reset nested JSON values on duplicate keys
+fix/rewrite-redirect-uri-changed	https://github.com/nginx/nginx/pull/1923	Mark URI changed on rewrite redirects, fixing the alias regression
+fix/args-length-overflow	https://github.com/nginx/nginx/pull/1930	Avoid side effects on r->args when creating proxy and grpc requests
+fix/cache-valid-time-overflow	https://github.com/nginx/nginx/pull/1931	Guard cache validity time against overflow
+fix/reject-unexpected-upgrade	https://github.com/nginx/nginx/pull/1941	Reject unexpected 101 Switching Protocols responses
+fix/slice-content-range-overflow	https://github.com/nginx/nginx/pull/1942	Avoid signed overflow parsing slice Content-Range
+fix/empty-x-forwarded-for	https://github.com/nginx/nginx/pull/1946	Fix reading before the buffer with an empty X-Forwarded-For
+fix/vary-htab-star	https://github.com/nginx/nginx/pull/1948	Handle HTAB in Vary and do not cache responses with Vary star
+fix/unsafe-uri-empty-after-unescape	https://github.com/nginx/nginx/pull/1952	Reject URIs that become empty after unescaping
+fix/proxy-no-cache-error-paths	https://github.com/nginx/nginx/pull/1954	Honour proxy_no_cache when caching errors and fix related leaks
+fix/slice-response-length-validation	https://github.com/nginx/nginx/pull/1966	Validate slice response lengths
+fix/postpone-flush-hang	https://github.com/nginx/nginx/pull/1968	Do not drop flush in the postpone filter
+fix/image-filter-subrequests	https://github.com/nginx/nginx/pull/1974	Fix image_filter in subrequests
+fix/cache-failed-update-cleanup	https://github.com/nginx/nginx/pull/1975	Reset state and remove temp copy after a failed cache update
+fix/h2-skipped-fields-after-reset	https://github.com/nginx/nginx/pull/1991	Fix HPACK state after skipped header fields on a reset stream
+fix/dav-copy-depth-zero	https://github.com/nginx/nginx/pull/1994	Copy only the collection for DAV COPY with Depth 0
+fix/if-match-strong-comparison	https://github.com/nginx/nginx/pull/2017	Use strong comparison for If-Match
+fix/multi-header-lines-overread	https://github.com/nginx/nginx/pull/2052	Fix reading past a header value in ngx_http_parse_multi_header_lines
+fix/zone-preresolve-memcmp-null	https://github.com/nginx/nginx/pull/2067	Avoid memcmp with NULL in zone preresolve
+fix/zone-peer-name-memcpy-null	https://github.com/nginx/nginx/pull/2092	Avoid memcpy with NULL copying zone peer names
+fix/h2-upstream-closed-stream-frames	https://github.com/nginx/nginx/pull/2093	Ignore HTTP/2 upstream frames for previously used streams
+fix/least-time-inflight-next-upstream	https://github.com/nginx/nginx/pull/2097	Account in-flight time correctly on next upstream in least_time
+fix/h2-read-body-after-stream-closed	https://github.com/jd82k/nginx/tree/fix/h2-read-body-after-stream-closed	Fix reading an HTTP/2 request body after the client closed the stream (nginx/nginx#2102)
+fix/upstream-count-failed-not-retried	https://github.com/jd82k/nginx/tree/fix/upstream-count-failed-not-retried	Count responses not retried with proxy_next_upstream as failed attempts, so max_fails works again (nginx/nginx#492)
+fix/dav-put-if-unmodified-since	https://github.com/jd82k/nginx/tree/fix/dav-put-if-unmodified-since	Respect If-Unmodified-Since in DAV PUT, DELETE, COPY and MOVE requests (nginx/nginx#561)
