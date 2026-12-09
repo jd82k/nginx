@@ -29,6 +29,13 @@ export TEST_NGINX_GLOBALS="user root;"
 run_tests() {
   make "${VARS[@]}" nginx-tests pkg-oss-tests
   rm -f nginx-tests/proxy_bind_transparent.t
+  # The acme tests use the pebble that nginx-acme pins (downloaded and checked by its script),
+  # as pkg-oss's CI does, not one the system may have.
+  local pebble
+  pebble="$(find "$PKGOSS" -path '*/nginx-acme-*/build/get-pebble.pl' -type f | head -1)"
+  [ -n "$pebble" ] || { echo "nginx-acme's get-pebble.pl not found" >&2; exit 1; }
+  TEST_NGINX_PEBBLE_BINARY="$(perl "$pebble")"
+  export TEST_NGINX_PEBBLE_BINARY
   make "${VARS[@]}" test
 }
 
@@ -69,7 +76,7 @@ almalinux | rocky | rhel | centos | amzn | opensuse-leap | sles)
     # repositories, which then cannot install some -devel packages. Align it first.
     zypper -n -q dup -y --allow-downgrade
     zypper -n -q install -y curl gcc gcc-c++ git libxslt-tools libxml2-tools make rpm-build \
-      which xz tar gzip perl perl-IO-Socket-SSL perl-JSON krb5-server krb5-client krb5-devel
+      which xz tar gzip openssl perl perl-IO-Socket-SSL perl-JSON krb5-server krb5-client krb5-devel
     for p in perl-IO-Socket-INET6 perl-GSSAPI; do zypper -n -q install -y "$p" || true; done
     builddep() { zypper -n -q install -y $(rpmspec -q --buildrequires "$1" | sed 's/ .*//'); }
     # nginx.org's SLES packages are .sles15 and .sles16; openSUSE sets no dist tag.
@@ -80,8 +87,8 @@ almalinux | rocky | rhel | centos | amzn | opensuse-leap | sles)
       dnf -q -y install epel-release
       case "$VERSION_ID" in 8*) dnf config-manager --set-enabled powertools ;; *) dnf config-manager --set-enabled crb ;; esac
     fi
-    dnf -q -y install --allowerasing curl gcc gcc-c++ git libxslt make rpm-build which xz tar \
-      perl perl-Digest-MD5 perl-ExtUtils-Embed perl-IO-Compress perl-IO-Socket-SSL \
+    dnf -q -y install --allowerasing curl gcc gcc-c++ git libxslt make openssl rpm-build which xz tar \
+      perl perl-Digest-MD5 perl-Digest-SHA perl-ExtUtils-Embed perl-IO-Compress perl-IO-Socket-SSL \
       perl-JSON-PP perl-Test-Simple krb5-server krb5-workstation krb5-devel
     # Not packaged everywhere (FindBin is part of perl on el8); tests needing them skip.
     for p in perl-FindBin perl-IO-Socket-INET6 perl-GSSAPI; do dnf -q -y install "$p" || true; done
