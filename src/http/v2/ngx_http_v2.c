@@ -4142,6 +4142,11 @@ ngx_http_v2_read_request_body(ngx_http_request_t *r)
         return NGX_OK;
     }
 
+    if (r->connection->error) {
+        stream->skip_data = 1;
+        return NGX_HTTP_BAD_REQUEST;
+    }
+
     rb->rest = 1;
 
     /* set rb->filter_need_buffering */
