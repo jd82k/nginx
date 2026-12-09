@@ -27,7 +27,11 @@ rm -rf tmp
 sed -i "s/^NGINX_VERSION := .*/NGINX_VERSION := $version/" "$PKGOSS/contrib/src/nginx/version"
 mkdir -p "$PKGOSS/contrib/tarballs"
 mv "nginx-$version.tar.gz" "$PKGOSS/contrib/tarballs/"
-(cd "$PKGOSS/contrib/tarballs" && sha512sum "nginx-$version.tar.gz") >>"$PKGOSS/contrib/src/nginx/SHA512SUMS"
+# Once nginx.org has released this version, pkg-oss lists its tarball: replace that line.
+sums="$PKGOSS/contrib/src/nginx/SHA512SUMS"
+grep -v " nginx-$version.tar.gz\$" "$sums" >"$sums.new" || true
+(cd "$PKGOSS/contrib/tarballs" && sha512sum "nginx-$version.tar.gz") >>"$sums.new"
+mv "$sums.new" "$sums"
 
 # A changelog entry on top of each package's changelog (docs/<package>.xml), a copy of its
 # newest one with this build's version, date and text. pkg-oss puts the package's real version
