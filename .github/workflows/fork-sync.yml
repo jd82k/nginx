@@ -136,23 +136,25 @@ jobs:
         with:
           pattern: packages-*
           path: packages
-      - name: Name the files
+      - name: One archive per system
+        env:
+          VERSION: ${{ needs.sync.outputs.version }}
+          REVISION: ${{ needs.sync.outputs.revision }}
         run: |
-          # Alpine's file names do not say which Alpine or which machine they are for.
+          # Hundreds of single files trip GitHub's upload rate limits: each system's packages go
+          # into one tar, with their checksums inside it.
           mkdir assets
           for dir in packages/packages-*; do
             target="${dir#packages/packages-}"
-            for f in "$dir"/*; do
-              case "$f" in
-              *.apk) cp "$f" "assets/$target-$(basename "$f")" ;;
-              *) cp "$f" assets/ ;;
-              esac
-            done
+            (cd "$dir" && sha256sum -- * >SHA256SUMS)
+            tar -cf "assets/nginx-$VERSION-$REVISION-$target.tar" -C "$dir" .
           done
-          cd assets && sha256sum -- * >SHA256SUMS && wc -l SHA256SUMS
+          cd assets && sha256sum -- * >SHA256SUMS && cat SHA256SUMS
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: assets/*
+          subject-path: |
+            assets/*.tar
+            packages/packages-*/*
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -164,12 +166,14 @@ jobs:
         run: |
           tag="$VERSION-$REVISION"
           {
-            echo "nginx $VERSION (master, not yet released) with this fork's fixes: see [PATCHED.md](https://github.com/$GITHUB_REPOSITORY/blob/$SHA/PATCHED.md) at commit $SHA."
+            echo "nginx's master ($VERSION) with this fork's fixes: see [PATCHED.md](https://github.com/$GITHUB_REPOSITORY/blob/$SHA/PATCHED.md) at commit $SHA."
             echo "Built and tested with [nginx/pkg-oss $PKGOSS](https://github.com/nginx/pkg-oss/tree/$PKGOSS) for every system nginx.org builds for."
+            echo
+            echo "Each \`nginx-$VERSION-$REVISION-<system>.tar\` holds nginx and its 7 modules for one system, with their SHA256SUMS: \`tar -xf\` it, then:"
             echo
             echo "- Debian, Ubuntu: \`nginx_$VERSION-$REVISION~<codename>_<arch>.deb\`. Install with \`apt install ./nginx_….deb\` (and the modules you use), then \`apt-mark hold nginx\`."
             echo "- RHEL and derivatives (el8, el9, el10), Amazon Linux 2023, SLES 15 and 16: \`nginx-$VERSION-$REVISION.<dist>.ngx.<arch>.rpm\`. Install with \`dnf install ./nginx-….rpm\` or \`zypper install ./nginx-….rpm\`, and keep it with \`dnf versionlock\` or \`zypper addlock\`."
-            echo "- Alpine 3.21 to 3.24: \`alpine<version>-<arch>-nginx-$VERSION-r$APK_REVISION.apk\`, signed with a key made for this build: \`apk add --allow-untrusted ./….apk\`."
+            echo "- Alpine 3.21 to 3.24: \`nginx-$VERSION-r$APK_REVISION.apk\`, signed with a key made for this build: \`apk add --allow-untrusted ./….apk\`."
             echo
             echo "Check downloads against SHA256SUMS, or with \`gh attestation verify <file> -R $GITHUB_REPOSITORY\`."
           } >notes.md
