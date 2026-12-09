@@ -646,6 +646,8 @@ ngx_http_upstream_init_request(ngx_http_request_t *r)
             return;
         }
 
+        u->cacheable_initial = u->cacheable;
+
         if (rc == NGX_OK) {
             rc = ngx_http_upstream_cache_send(r, u);
 
@@ -2114,10 +2116,23 @@ ngx_http_upstream_reinit(ngx_http_request_t *r, ngx_http_upstream_t *u)
     u->keepalive = 0;
     u->upgrade = 0;
     u->error = 0;
+    u->buffering = u->conf->buffering;
 
     ngx_memzero(&u->headers_in, sizeof(ngx_http_upstream_headers_in_t));
     u->headers_in.content_length_n = -1;
     u->headers_in.last_modified_time = -1;
+
+#if (NGX_HTTP_CACHE)
+
+    if (r->cache) {
+        u->cacheable = u->cacheable_initial;
+        r->cache->valid_sec = 0;
+        r->cache->updating_sec = 0;
+        r->cache->error_sec = 0;
+        ngx_str_null(&r->cache->vary);
+    }
+
+#endif
 
     if (ngx_list_init(&u->headers_in.headers, r->pool, 8,
                       sizeof(ngx_table_elt_t))
@@ -2199,13 +2214,13 @@ ngx_http_upstream_send_request(ngx_http_request_t *r, ngx_http_upstream_t *u,
     ngx_log_debug0(NGX_LOG_DEBUG_HTTP, c->log, 0,
                    "http upstream send request");
 
-    if (u->state->connect_time == (ngx_msec_t) -1) {
-        u->state->connect_time = ngx_current_msec - u->start_time;
-    }
-
     if (!u->request_sent && ngx_http_upstream_test_connect(c) != NGX_OK) {
         ngx_http_upstream_next(r, u, NGX_HTTP_UPSTREAM_FT_ERROR);
         return;
+    }
+
+    if (u->state->connect_time == (ngx_msec_t) -1) {
+        u->state->connect_time = ngx_current_msec - u->start_time;
     }
 
     c->log->action = "sending request to upstream";
@@ -2946,7 +2961,8 @@ ngx_http_upstream_test_next(ngx_http_request_t *r, ngx_http_upstream_t *u)
             valid = ngx_http_file_cache_valid(u->conf->cache_valid,
                                               u->headers_in.status_n);
             if (valid) {
-                valid = now + valid;
+                valid = ngx_min((ngx_uint_t) now + valid,
+                                NGX_MAX_INT_T_VALUE);
             }
         }
 
@@ -3044,7 +3060,9 @@ ngx_http_upstream_intercept_errors(ngx_http_request_t *r,
                         valid = ngx_http_file_cache_valid(u->conf->cache_valid,
                                                           status);
                         if (valid) {
-                            r->cache->valid_sec = ngx_time() + valid;
+                            valid = ngx_min((ngx_uint_t) ngx_time() + valid,
+                                            NGX_MAX_INT_T_VALUE);
+                            r->cache->valid_sec = valid;
                         }
                     }
 
@@ -3088,29 +3106,26 @@ ngx_http_upstream_test_connect(ngx_connection_t *c)
                                     "kevent() reported that connect() failed");
             return NGX_ERROR;
         }
+    }
 
-    } else
 #endif
-    {
-        err = 0;
-        len = sizeof(int);
 
-        /*
-         * BSDs and Linux return 0 and set a pending error in err
-         * Solaris returns -1 and sets errno
-         */
+    err = 0;
+    len = sizeof(int);
 
-        if (getsockopt(c->fd, SOL_SOCKET, SO_ERROR, (void *) &err, &len)
-            == -1)
-        {
-            err = ngx_socket_errno;
-        }
+    /*
+     * BSDs and Linux return 0 and set a pending error in err
+     * Solaris returns -1 and sets errno
+     */
 
-        if (err) {
-            c->log->action = "connecting to upstream";
-            (void) ngx_connection_error(c, err, "connect() failed");
-            return NGX_ERROR;
-        }
+    if (getsockopt(c->fd, SOL_SOCKET, SO_ERROR, (void *) &err, &len) == -1) {
+        err = ngx_socket_errno;
+    }
+
+    if (err) {
+        c->log->action = "connecting to upstream";
+        (void) ngx_connection_error(c, err, "connect() failed");
+        return NGX_ERROR;
     }
 
     return NGX_OK;
@@ -3481,7 +3496,8 @@ ngx_http_upstream_send_response(ngx_http_request_t *r, ngx_http_upstream_t *u)
             valid = ngx_http_file_cache_valid(u->conf->cache_valid,
                                               u->headers_in.status_n);
             if (valid) {
-                r->cache->valid_sec = now + valid;
+                r->cache->valid_sec = ngx_min((ngx_uint_t) now + valid,
+                                              NGX_MAX_INT_T_VALUE);
             }
         }
 
@@ -3709,6 +3725,11 @@ ngx_http_upstream_upgrade(ngx_http_request_t *r, ngx_http_upstream_t *u)
     if (ngx_http_send_special(r, NGX_HTTP_FLUSH) == NGX_ERROR) {
         ngx_http_upstream_finalize_request(r, u, NGX_ERROR);
         return;
+    }
+
+    if (u->buffer.pos == u->buffer.last) {
+        u->buffer.pos = u->buffer.start;
+        u->buffer.last = u->buffer.start;
     }
 
     if (u->peer.connection->read->ready
@@ -4940,7 +4961,9 @@ ngx_http_upstream_finalize_request(ngx_http_request_t *r,
                 valid = ngx_http_file_cache_valid(u->conf->cache_valid, rc);
 
                 if (valid) {
-                    r->cache->valid_sec = ngx_time() + valid;
+                    valid = ngx_min((ngx_uint_t) ngx_time() + valid,
+                                    NGX_MAX_INT_T_VALUE);
+                    r->cache->valid_sec = valid;
                     r->cache->error = rc;
                 }
             }
@@ -5415,7 +5438,8 @@ ngx_http_upstream_process_accel_expires(ngx_http_request_t *r,
             return NGX_OK;
 
         default:
-            r->cache->valid_sec = ngx_time() + n;
+            r->cache->valid_sec = ngx_min((ngx_uint_t) ngx_time() + n,
+                                          NGX_MAX_INT_T_VALUE);
             u->headers_in.no_cache = 0;
             u->headers_in.expired = 0;
             u->headers_in.accel_expires = 1;
@@ -5625,7 +5649,7 @@ ngx_http_upstream_process_vary(ngx_http_request_t *r,
 
 #if (NGX_HTTP_CACHE)
     {
-    u_char     *p;
+    u_char     *p, *last;
     size_t      len;
     ngx_str_t   vary;
 
@@ -5634,11 +5658,6 @@ ngx_http_upstream_process_vary(ngx_http_request_t *r,
     }
 
     if (r->cache == NULL || !u->cacheable) {
-        return NGX_OK;
-    }
-
-    if (h->value.len == 1 && h->value.data[0] == '*') {
-        u->cacheable = 0;
         return NGX_OK;
     }
 
@@ -5676,6 +5695,25 @@ ngx_http_upstream_process_vary(ngx_http_request_t *r,
 
     if (vary.len > NGX_HTTP_CACHE_VARY_LEN) {
         u->cacheable = 0;
+    }
+
+    /* a response with "*" among the Vary members never matches */
+
+    p = vary.data;
+    last = p + vary.len;
+
+    while (p < last) {
+
+        while (p < last && (*p == ' ' || *p == '\t' || *p == ',')) { p++; }
+
+        if (p < last && *p == '*'
+            && (p + 1 == last || p[1] == ' ' || p[1] == '\t' || p[1] == ','))
+        {
+            u->cacheable = 0;
+            break;
+        }
+
+        while (p < last && *p != ',' && *p != ' ' && *p != '\t') { p++; }
     }
 
     r->cache->vary = vary;

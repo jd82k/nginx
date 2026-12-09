@@ -656,8 +656,8 @@ ngx_http_file_cache_read(ngx_http_request_t *r, ngx_http_cache_t *c)
     now = ngx_time();
 
     if (c->valid_sec < now) {
-        c->stale_updating = c->valid_sec + c->updating_sec >= now;
-        c->stale_error = c->valid_sec + c->error_sec >= now;
+        c->stale_updating = c->updating_sec >= now - c->valid_sec;
+        c->stale_error = c->error_sec >= now - c->valid_sec;
 
         ngx_shmtx_lock(&cache->shpool->mutex);
 
@@ -1143,11 +1143,11 @@ ngx_http_file_cache_vary(ngx_http_request_t *r, u_char *vary, size_t len,
 
     while (p < last) {
 
-        while (p < last && (*p == ' ' || *p == ',')) { p++; }
+        while (p < last && (*p == ' ' || *p == '\t' || *p == ',')) { p++; }
 
         name.data = p;
 
-        while (p < last && *p != ',' && *p != ' ') { p++; }
+        while (p < last && *p != ',' && *p != ' ' && *p != '\t') { p++; }
 
         name.len = p - name.data;
 
@@ -1249,11 +1249,11 @@ ngx_http_file_cache_vary_header(ngx_http_request_t *r, ngx_md5_t *md5,
 
         while (p < last) {
 
-            while (p < last && (*p == ' ' || *p == ',')) { p++; }
+            while (p < last && (*p == ' ' || *p == '\t' || *p == ',')) { p++; }
 
             start = p;
 
-            while (p < last && *p != ',' && *p != ' ') { p++; }
+            while (p < last && *p != ',' && *p != ' ' && *p != '\t') { p++; }
 
             len = p - start;
 
