@@ -65,6 +65,9 @@ debian | ubuntu)
 
 almalinux | rocky | rhel | centos | amzn | opensuse-leap | sles)
   if [ "$ID" = opensuse-leap ] || [ "$ID" = sles ]; then
+    # Leap 15.6 is past its end of life: the image has newer packages than its frozen
+    # repositories, which then cannot install some -devel packages. Align it first.
+    zypper -n -q dup -y --allow-downgrade
     zypper -n -q install -y curl gcc gcc-c++ git libxslt-tools libxml2-tools make rpm-build \
       which xz tar gzip perl perl-IO-Socket-SSL perl-JSON krb5-server krb5-client krb5-devel
     for p in perl-IO-Socket-INET6 perl-GSSAPI; do zypper -n -q install -y "$p" || true; done
