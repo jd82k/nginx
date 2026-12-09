@@ -213,6 +213,7 @@ ngx_http_dav_put_handler(ngx_http_request_t *r)
     ngx_str_t                *temp, path;
     ngx_uint_t                status;
     ngx_file_info_t           fi;
+    ngx_table_elt_t          *h;
     ngx_ext_rename_file_t     ext;
     ngx_http_dav_loc_conf_t  *dlcf;
 
@@ -260,6 +261,26 @@ ngx_http_dav_put_handler(ngx_http_request_t *r)
 
             ngx_http_finalize_request(r, NGX_HTTP_CONFLICT);
             return;
+        }
+
+        h = r->headers_in.if_unmodified_since;
+
+        if (h && r->headers_in.if_match == NULL) {
+            date = ngx_parse_http_time(h->value.data, h->value.len);
+
+            if (date != NGX_ERROR && date < ngx_file_mtime(&fi)) {
+                ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                               "http put \"%s\" was modified", path.data);
+
+                if (ngx_delete_file(temp->data) == NGX_FILE_ERROR) {
+                    ngx_log_error(NGX_LOG_CRIT, r->connection->log, ngx_errno,
+                                  ngx_delete_file_n " \"%s\" failed",
+                                  temp->data);
+                }
+
+                ngx_http_finalize_request(r, NGX_HTTP_PRECONDITION_FAILED);
+                return;
+            }
         }
     }
 
