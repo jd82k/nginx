@@ -4214,6 +4214,14 @@ ngx_http_v2_read_request_body(ngx_http_request_t *r)
         return NGX_AGAIN;
     }
 
+    if (r->connection->error) {
+        ngx_log_error(NGX_LOG_INFO, r->connection->log, 0,
+                      "client prematurely closed stream");
+
+        stream->skip_data = 1;
+        return NGX_HTTP_BAD_REQUEST;
+    }
+
     if (buf) {
         rc = ngx_http_v2_process_request_body(r, buf->pos,
                                               buf->last - buf->pos, 0, 0);
