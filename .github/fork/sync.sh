@@ -122,6 +122,8 @@ old="$(git rev-parse --verify --quiet refs/remotes/origin/patched || true)"
 if [ -n "$old" ] && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$old^{tree}")" ]; then
   echo "Nothing changed."
   echo "changed=false" >>"$OUT"
+  # Build what is on "patched", not this unpushed copy of it.
+  git reset --quiet --hard "$old"
 else
   git push --quiet --force-with-lease="refs/heads/patched:$old" origin "HEAD:refs/heads/patched"
   echo "changed=true" >>"$OUT"
