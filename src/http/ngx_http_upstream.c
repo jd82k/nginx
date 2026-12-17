@@ -2888,7 +2888,7 @@ ngx_http_upstream_test_next(ngx_http_request_t *r, ngx_http_upstream_t *u)
          * still has to be accounted as unsuccessful
          */
 
-        if (u->peer.tries > 1 && (u->conf->next_upstream & un->mask)) {
+        if (u->conf->next_upstream & un->mask) {
 
             if (un->mask == NGX_HTTP_UPSTREAM_FT_HTTP_403
                 || un->mask == NGX_HTTP_UPSTREAM_FT_HTTP_404)
