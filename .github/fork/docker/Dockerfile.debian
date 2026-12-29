@@ -1,0 +1,32 @@
+# nginx on Debian, as nginx/docker-nginx's mainline/debian images (Dockerfile-debian*.template
+# there), from this fork's packages instead of nginx.org's: the build context has them in
+# packages/<amd64|arm64>/. MODULES are the modules to install: the official images have
+# "acme geoip image-filter njs xslt", plus perl or otel in the perl and otel variants.
+FROM debian:trixie-slim
+
+ARG MODULES="acme geoip image-filter njs xslt"
+ARG TARGETARCH
+
+RUN --mount=type=bind,source=packages,target=/packages set -eux; \
+# create nginx user/group first, to be consistent throughout docker variants
+    groupadd --system --gid 101 nginx; \
+    useradd --system --gid nginx --no-create-home --home /nonexistent --comment "nginx user" --shell /bin/false --uid 101 nginx; \
+    pkgs="$(ls /packages/$TARGETARCH/nginx_*.deb)"; \
+    for m in $MODULES; do pkgs="$pkgs $(ls /packages/$TARGETARCH/nginx-module-${m}_*.deb)"; done; \
+    apt-get update; \
+    apt-get install --no-install-recommends --no-install-suggests -y $pkgs gettext-base curl; \
+    rm -rf /var/lib/apt/lists/*; \
+# forward request and error logs to docker log collector
+    ln -sf /dev/stdout /var/log/nginx/access.log; \
+    ln -sf /dev/stderr /var/log/nginx/error.log; \
+    mkdir /docker-entrypoint.d
+
+COPY docker-entrypoint.sh /
+COPY 10-listen-on-ipv6-by-default.sh 15-local-resolvers.envsh 20-envsubst-on-templates.sh 30-tune-worker-processes.sh /docker-entrypoint.d/
+ENTRYPOINT ["/docker-entrypoint.sh"]
+
+EXPOSE 80
+
+STOPSIGNAL SIGQUIT
+
+CMD ["nginx", "-g", "daemon off;"]

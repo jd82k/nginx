@@ -1,0 +1,33 @@
+# nginx on Alpine, as nginx/docker-nginx's mainline/alpine* images (Dockerfile-alpine*.template
+# there), from this fork's packages instead of nginx.org's: the build context has them in
+# packages/<amd64|arm64>/. MODULES are the modules to install: none in alpine-slim; the alpine
+# image has "acme geoip image-filter njs xslt", plus perl or otel in the perl and otel variants,
+# and curl.
+FROM alpine:3.24
+
+ARG MODULES="acme geoip image-filter njs xslt"
+ARG TARGETARCH
+
+RUN --mount=type=bind,source=packages,target=/packages set -eux; \
+# create nginx user/group first, to be consistent throughout docker variants
+    addgroup -g 101 -S nginx; \
+    adduser -S -D -H -u 101 -h /var/cache/nginx -s /sbin/nologin -G nginx -g nginx nginx; \
+    pkgs="$(ls /packages/$TARGETARCH/nginx-[0-9]*.apk)"; \
+    for m in $MODULES; do pkgs="$pkgs $(ls /packages/$TARGETARCH/nginx-module-$m-[0-9]*.apk)"; done; \
+    extra=""; [ -z "$MODULES" ] || extra="curl"; \
+# the packages are signed with a key made for each build
+    apk add --no-cache --allow-untrusted $pkgs $extra gettext-envsubst tzdata; \
+# forward request and error logs to docker log collector
+    ln -sf /dev/stdout /var/log/nginx/access.log; \
+    ln -sf /dev/stderr /var/log/nginx/error.log; \
+    mkdir /docker-entrypoint.d
+
+COPY docker-entrypoint.sh /
+COPY 10-listen-on-ipv6-by-default.sh 15-local-resolvers.envsh 20-envsubst-on-templates.sh 30-tune-worker-processes.sh /docker-entrypoint.d/
+ENTRYPOINT ["/docker-entrypoint.sh"]
+
+EXPOSE 80
+
+STOPSIGNAL SIGQUIT
+
+CMD ["nginx", "-g", "daemon off;"]
