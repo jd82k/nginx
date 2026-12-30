@@ -1,0 +1,9 @@
+[
+  {"tag": "latest", "dockerfile": "Dockerfile.debian", "packages": "debian13", "modules": "acme geoip image-filter njs xslt"},
+  {"tag": "perl", "dockerfile": "Dockerfile.debian", "packages": "debian13", "modules": "acme geoip image-filter njs xslt perl"},
+  {"tag": "otel", "dockerfile": "Dockerfile.debian", "packages": "debian13", "modules": "acme geoip image-filter njs xslt otel"},
+  {"tag": "alpine-slim", "dockerfile": "Dockerfile.alpine", "packages": "alpine3.24", "modules": ""},
+  {"tag": "alpine", "dockerfile": "Dockerfile.alpine", "packages": "alpine3.24", "modules": "acme geoip image-filter njs xslt"},
+  {"tag": "alpine-perl", "dockerfile": "Dockerfile.alpine", "packages": "alpine3.24", "modules": "acme geoip image-filter njs xslt perl"},
+  {"tag": "alpine-otel", "dockerfile": "Dockerfile.alpine", "packages": "alpine3.24", "modules": "acme geoip image-filter njs xslt otel"}
+]

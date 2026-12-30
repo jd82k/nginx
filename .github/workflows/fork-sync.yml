@@ -1,0 +1,282 @@
+# This fork's main workflow. Every day: rebuild "patched" from nginx's master and the fixes in
+# .github/fork/fixes (.github/fork/sync.sh); when it changed, build and test packages for every
+# system in .github/fork/targets.json with nginx's own packaging (nginx/pkg-oss), publish them
+# as a release and as apt repositories on GitHub Pages (fork-apt.yml), and build the Docker images in
+# .github/fork/docker from them.
+#
+# Secret FORK_SYNC_TOKEN: a token that may push this repository and change workflow files
+# (Contents and Workflows, read and write).
+# Secret APT_SIGNING_KEY: see fork-apt.yml.
+name: Fork sync
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Build and publish packages and images even if nothing changed
+        type: boolean
+        default: false
+
+concurrency:
+  group: fork-sync
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  UPSTREAM: nginx/nginx
+
+jobs:
+  sync:
+    name: Rebuild patched
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      build: ${{ steps.sync.outputs.changed == 'true' || inputs.build == true }}
+      version: ${{ steps.sync.outputs.version }}
+      revision: ${{ steps.sync.outputs.revision }}
+      apk_revision: ${{ steps.sync.outputs.apk_revision }}
+      failed: ${{ steps.sync.outputs.failed }}
+      sha: ${{ steps.sync.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: patched
+          fetch-depth: 0
+          token: ${{ secrets.FORK_SYNC_TOKEN }}
+      - id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/fork/sync.sh
+
+  prepare:
+    name: Prepare packaging
+    needs: sync
+    if: needs.sync.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      targets: ${{ steps.targets.outputs.targets }}
+      pkgoss: ${{ steps.pkgoss.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.sync.outputs.sha }}
+          path: nginx
+      - id: pkgoss
+        name: Check out nginx/pkg-oss at its newest release
+        run: |
+          tag="$(git ls-remote --tags --refs https://github.com/nginx/pkg-oss.git |
+            sed -n 's|.*refs/tags/\([0-9][0-9.]*-[0-9]*\)$|\1|p' | sort -V | tail -n 1)"
+          [ -n "$tag" ] || { echo "::error::No release tag in nginx/pkg-oss"; exit 1; }
+          git clone --quiet --depth 1 --branch "$tag" https://github.com/nginx/pkg-oss.git pkg-oss
+          echo "nginx/pkg-oss $tag"
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends xsltproc libxml2-utils
+      - working-directory: nginx
+        run: .github/fork/prepare-packaging.sh ../pkg-oss "${{ needs.sync.outputs.revision }}"
+      - name: Pack
+        run: tar -czf pkg-oss.tar.gz --exclude=.git pkg-oss nginx/.github/fork/build-packages.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-oss
+          path: pkg-oss.tar.gz
+          retention-days: 3
+      - id: targets
+        run: echo "targets=$(jq -c . nginx/.github/fork/targets.json)" >>"$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.target.name }}
+    needs: [sync, prepare]
+    runs-on: ${{ matrix.target.runner }}
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.prepare.outputs.targets) }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pkg-oss
+      - run: tar -xzf pkg-oss.tar.gz
+      - name: Build and test in ${{ matrix.target.image }}
+        env:
+          IMAGE: ${{ matrix.target.image }}
+          REVISION: ${{ needs.sync.outputs.revision }}
+          APK_REVISION: ${{ needs.sync.outputs.apk_revision }}
+        run: |
+          # Alpine wants a number for the revision.
+          case "$IMAGE" in alpine:*) rev="$APK_REVISION" ;; *) rev="$REVISION" ;; esac
+          docker run --rm -v "$PWD:/w" -w /w "$IMAGE" sh -c \
+            'command -v bash >/dev/null || apk add -q bash; exec bash nginx/.github/fork/build-packages.sh pkg-oss "$0" out' "$rev"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.target.name }}
+          path: out/
+          retention-days: 7
+
+  release:
+    name: Publish the release
+    needs: [sync, prepare, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: packages
+      - name: One archive per system
+        env:
+          VERSION: ${{ needs.sync.outputs.version }}
+          REVISION: ${{ needs.sync.outputs.revision }}
+        run: |
+          # Hundreds of single files trip GitHub's upload rate limits: each system's packages go
+          # into one tar, with their checksums inside it.
+          mkdir assets
+          for dir in packages/packages-*; do
+            target="${dir#packages/packages-}"
+            (cd "$dir" && sha256sum -- * >SHA256SUMS)
+            tar -cf "assets/nginx-$VERSION-$REVISION-$target.tar" -C "$dir" .
+          done
+          cd assets && sha256sum -- * >SHA256SUMS && cat SHA256SUMS
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            assets/*.tar
+            packages/packages-*/*
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.sync.outputs.version }}
+          REVISION: ${{ needs.sync.outputs.revision }}
+          APK_REVISION: ${{ needs.sync.outputs.apk_revision }}
+          SHA: ${{ needs.sync.outputs.sha }}
+          PKGOSS: ${{ needs.prepare.outputs.pkgoss }}
+        run: |
+          tag="$VERSION-$REVISION"
+          {
+            echo "nginx's master ($VERSION) with this fork's fixes: see [PATCHED.md](https://github.com/$GITHUB_REPOSITORY/blob/$SHA/PATCHED.md) at commit $SHA."
+            echo "Built and tested with [nginx/pkg-oss $PKGOSS](https://github.com/nginx/pkg-oss/tree/$PKGOSS) for every system nginx.org builds for."
+            echo
+            echo "Each \`nginx-$VERSION-$REVISION-<system>.tar\` holds nginx and its 7 modules for one system, with their SHA256SUMS: \`tar -xf\` it, then:"
+            echo
+            echo "- Debian, Ubuntu: \`nginx_$VERSION-$REVISION~<codename>_<arch>.deb\`. Install with \`apt install ./nginx_….deb\` (and the modules you use), then \`apt-mark hold nginx\`."
+            echo "- RHEL and derivatives (el8, el9, el10), Amazon Linux 2023, SLES 15 and 16: \`nginx-$VERSION-$REVISION.<dist>.ngx.<arch>.rpm\`. Install with \`dnf install ./nginx-….rpm\` or \`zypper install ./nginx-….rpm\`, and keep it with \`dnf versionlock\` or \`zypper addlock\`."
+            echo "- Alpine 3.21 to 3.24: \`nginx-$VERSION-r$APK_REVISION.apk\`, signed with a key made for this build: \`apk add --allow-untrusted ./….apk\`."
+            echo
+            echo "Check downloads against SHA256SUMS, or with \`gh attestation verify <file> -R $GITHUB_REPOSITORY\`."
+          } >notes.md
+          gh release create "$tag" assets/* --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+            --title "nginx $tag" --notes-file notes.md --latest
+          # Keep the newest 10 releases.
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[10:] | .[].tagName' |
+            while read -r old; do gh release delete "$old" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag; done
+
+  apt:
+    needs: [sync, build]
+    permissions:
+      actions: read
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/fork-apt.yml
+    with:
+      sha: ${{ needs.sync.outputs.sha }}
+    secrets: inherit
+
+  images:
+    name: Publish the Docker images
+    needs: [sync, prepare, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.sync.outputs.sha }}
+          sparse-checkout: .github/fork
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: packages
+      - name: Arrange the packages by system and machine
+        run: |
+          for system in debian13 alpine3.24; do
+            for arch in amd64 arm64; do
+              case "$system-$arch" in
+              debian*-amd64) from=debian13-amd64 ;; debian*-arm64) from=debian13-arm64 ;;
+              alpine*-amd64) from=alpine3.24-x86_64 ;; alpine*-arm64) from=alpine3.24-aarch64 ;;
+              esac
+              mkdir -p "context-$system/packages/$arch"
+              cp "packages/packages-$from"/* "context-$system/packages/$arch/"
+            done
+            cp .github/fork/docker/* "context-$system/"
+          done
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build and push
+        env:
+          VERSION: ${{ needs.sync.outputs.version }}
+          REVISION: ${{ needs.sync.outputs.revision }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nginx"
+          jq -c '.[]' .github/fork/docker/variants.json | while read -r v; do
+            tag="$(jq -r .tag <<<"$v")"
+            dockerfile="$(jq -r .dockerfile <<<"$v")"
+            modules="$(jq -r .modules <<<"$v")"
+            context="context-$(jq -r .packages <<<"$v")"
+            if [ "$tag" = latest ]; then
+              tags=(-t "$image:latest" -t "$image:$VERSION" -t "$image:$VERSION-$REVISION")
+            else
+              tags=(-t "$image:$tag" -t "$image:$VERSION-$tag" -t "$image:$VERSION-$REVISION-$tag")
+            fi
+            echo "::group::$tag"
+            docker buildx build --push --platform linux/amd64,linux/arm64 \
+              --provenance=mode=max --sbom=true \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.version=$VERSION-$REVISION" \
+              --build-arg MODULES="$modules" -f "$context/$dockerfile" "${tags[@]}" "$context"
+            docker buildx imagetools inspect "$image:$tag"
+            echo "::endgroup::"
+          done
+          # A quick check that the images run.
+          docker run --rm "$image:latest" nginx -V
+          docker run --rm "$image:alpine-slim" nginx -V
+
+  # Ends the run with an error, after publishing, when fixes were left out: GitHub then tells the
+  # owner.
+  left-out:
+    name: Check that every fix applied
+    needs: [sync, release, apt, images]
+    if: ${{ always() && needs.sync.outputs.failed != '' && needs.sync.outputs.failed != '0' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          FAILED: ${{ needs.sync.outputs.failed }}
+        run: |
+          echo "::error::$FAILED fixes no longer apply and were left out: see PATCHED.md and the Rebuild patched job."
+          exit 1
