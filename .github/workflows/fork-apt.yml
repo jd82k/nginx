@@ -1,0 +1,68 @@
+# Publish the signed apt repositories on GitHub Pages from one fork-sync run's packages.
+# fork-sync.yml calls this after every build. Run it by hand to publish an earlier run's packages
+# again, e.g. after a new signing key:
+#   gh workflow run fork-apt.yml -R jd82k/nginx --ref patched -f run-id=<fork-sync run id>
+#
+# Secret APT_SIGNING_KEY: the OpenPGP secret key that signs the apt repositories of all this
+# account's projects, made by .github/fork/make-apt-key.sh; its public key is
+# .github/fork/apt-key.asc. GitHub Pages must be set to deploy from GitHub Actions.
+name: Fork apt
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: Commit whose .github/fork to use
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: The fork-sync run whose packages to publish
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  apt:
+    name: Publish the apt repositories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          sparse-checkout: .github/fork
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: packages
+          github-token: ${{ inputs.run-id && github.token || '' }}
+          run-id: ${{ inputs.run-id || github.run_id }}
+      - name: Make and sign the repositories
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          [ -n "$APT_SIGNING_KEY" ] || { echo "Secret APT_SIGNING_KEY is not set" >&2; exit 1; }
+          gpg --batch --import <<<"$APT_SIGNING_KEY"
+          command -v apt-ftparchive >/dev/null || sudo apt-get install -y -qq apt-utils
+          bash .github/fork/apt-repo.sh packages site
+          cmp site/nginx-fork.asc .github/fork/apt-key.asc ||
+            { echo "The signing key does not match .github/fork/apt-key.asc" >&2; exit 1; }
+          printf '%s\n' '<!doctype html><title>nginx with fixes</title>' \
+            "<p>apt repositories of <a href=\"https://github.com/$GITHUB_REPOSITORY\">$GITHUB_REPOSITORY</a>: see PATCHED.md there.</p>" >site/index.html
+          du -sh site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
